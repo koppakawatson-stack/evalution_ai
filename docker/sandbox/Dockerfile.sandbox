@@ -1,0 +1,27 @@
+# Pinned multi-tool sandbox image running as non-root
+FROM python:3.12-slim@sha256:4b4ff3de61438a0f50934a66f863d0973b6a3279c064da19180f664550dc3533
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN groupadd -g 10001 sandboxgroup && \
+    useradd -u 10001 -g sandboxgroup -m -s /bin/sh sandboxuser
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+    pytest==8.2.2 \
+    pytest-json-report==1.5.0 \
+    semgrep==1.78.0
+
+WORKDIR /sandbox
+COPY docker/sandbox/runner-entrypoint.sh /usr/local/bin/runner-entrypoint.sh
+RUN chmod +x /usr/local/bin/runner-entrypoint.sh && chown -R sandboxuser:sandboxgroup /sandbox
+
+USER sandboxuser
+
+ENTRYPOINT ["/usr/local/bin/runner-entrypoint.sh"]
+

@@ -1,0 +1,53 @@
+{
+  "title": "Internship Repo Validation Platform",
+  "uid": "evaluator-platform-v1",
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Queue Depth",
+      "targets": [{ "expr": "evaluation_queue_depth", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Dead-Letter / Failed Jobs",
+      "targets": [{ "expr": "evaluation_dlq_jobs", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Worker Availability",
+      "targets": [{ "expr": "evaluation_worker_available", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Job Processing Time (p95)",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(evaluation_job_duration_seconds_bucket[5m]))",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Failure Rate",
+      "targets": [
+        {
+          "expr": "rate(evaluation_jobs_processed_total{outcome=\"failed\"}[5m])",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Cumulative LLM Cost (USD)",
+      "targets": [{ "expr": "evaluation_llm_cost_usd_total", "refId": "A" }]
+    }
+  ]
+}

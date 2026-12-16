@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Finding",
+  "type": "object",
+  "required": [
+    "criterion",
+    "category",
+    "status",
+    "explanation",
+    "evidence",
+    "file_path",
+    "line_range",
+    "confidence",
+    "recommended_action",
+    "tool",
+    "tool_version"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "criterion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Identifier of the rubric criterion being evaluated"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "functionality",
+        "code_quality",
+        "security",
+        "performance",
+        "architecture_docs"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "passed",
+        "failed",
+        "warning",
+        "needs_manual_review"
+      ]
+    },
+    "explanation": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable explanation of why this finding was created"
+    },
+    "evidence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Concrete code snippet, stack trace, or test assertion output (secrets redacted)"
+    },
+    "file_path": {
+      "type": ["string", "null"],
+      "description": "Relative file path matching the manifest. Null if repository-wide."
+    },
+    "line_range": {
+      "type": ["array", "null"],
+      "items": { "type": "integer", "minimum": 1 },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[start_line, end_line] tuple or null if file-level"
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "certain"]
+    },
+    "recommended_action": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Remediation advice for the student"
+    },
+    "tool": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the scanner/tool/engine producing this finding"
+    },
+    "tool_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Exact pinned version or commit hash of the producing tool"
+    }
+  }
+}
+

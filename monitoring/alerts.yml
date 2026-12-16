@@ -1,0 +1,29 @@
+groups:
+  - name: evaluation_platform_alerts
+    rules:
+      - alert: DeadLetterQueueNonEmpty
+        expr: evaluation_dlq_jobs > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dead-letter evaluation jobs detected"
+          description: "{{ $value }} job(s) failed retries and entered DLQ/Failed state."
+
+      - alert: HighQueueBacklog
+        expr: evaluation_queue_depth > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Evaluation queue depth high"
+          description: "Queue depth is {{ $value }} jobs; scale orchestrator workers."
+
+      - alert: WorkerUnavailable
+        expr: evaluation_worker_available == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Orchestrator worker unavailable"
+          description: "No evaluation worker is currently reporting availability."

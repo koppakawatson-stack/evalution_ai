@@ -1,0 +1,162 @@
+"""Reports API router (Phase 6): score breakdown, evidence, reproducibility, and certificate status."""
+
+import uuid
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from src.database.session import get_db
+from src.database.models import Report, Finding, Job, Submission, RubricVersion, Review
+from src.common.security.auth import get_current_user, CurrentUser
+
+router = APIRouter(prefix="/reports", tags=["Reports"])
+
+
+class FindingOut(BaseModel):
+    id: str
+    category: str
+    criterion: str
+    status: str
+    explanation: str
+    evidence: str
+    file_path: Optional[str]
+    line_range: Optional[List[int]]
+    confidence: str
+    recommended_action: Optional[str]
+    tool: str
+    tool_version: str
+
+
+class ReviewSummaryOut(BaseModel):
+    reviewer_id: str
+    decision: str
+    reason: str
+    score_override: Optional[float]
+    certificate_eligible: bool
+    is_qc_sample: bool
+    created_at: str
+
+
+class ReportDetailResponse(BaseModel):
+    report_id: str
+    job_id: str
+    submission_id: str
+    task_id: str
+    github_url: str
+    branch: str
+    commit_hash: str
+    rubric_version: str
+    tool_versions: Dict[str, Any]
+    job_state: str
+    score_total: float
+    category_scores: Dict[str, float]
+    score_band: str
+    has_critical_security_hold: bool
+    triage_queue: str
+    could_run: bool
+    could_not_run_reason: Optional[str]
+    summary: str
+    plagiarism_report: Optional[Dict[str, Any]]
+    parameter_evaluations: Optional[List[Dict[str, Any]]] = None
+    final_report: Optional[Dict[str, Any]] = None
+    certificate_eligible: bool
+    latest_review: Optional[ReviewSummaryOut]
+    findings: List[FindingOut]
+    created_at: str
+
+
+@router.get("/{job_id}", response_model=ReportDetailResponse)
+def get_job_report(
+    job_id: str,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """Returns full evidence-based evaluation report for a job."""
+    job_uuid = uuid.UUID(job_id) if isinstance(job_id, str) else job_id
+    job = db.query(Job).filter(Job.id == job_uuid).first()
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+
+    sub = db.query(Submission).filter(Submission.id == job.submission_id).first()
+    if not sub:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found")
+
+    if current_user.role not in ("admin", "reviewer") and sub.student_id != current_user.user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access forbidden")
+
+    report = db.query(Report).filter(Report.job_id == job_uuid).first()
+    if not report:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Report not ready yet; current job state is '{job.state}'.",
+        )
+
+    rubric = db.query(RubricVersion).filter(RubricVersion.id == report.rubric_version_id).first()
+    findings_rows = db.query(Finding).filter(Finding.job_id == job_uuid).all()
+    latest_rev = (
+        db.query(Review)
+        .filter(Review.job_id == job_uuid)
+        .order_by(Review.created_at.desc())
+        .first()
+    )
+
+    findings_out = [
+        FindingOut(
+            id=str(f.id),
+            category=f.category,
+            criterion=f.criterion,
+            status=f.status,
+            explanation=f.explanation,
+            evidence=f.evidence,
+            file_path=f.file_path,
+            line_range=[f.start_line, f.end_line] if f.start_line and f.end_line else None,
+            confidence=f.confidence,
+            recommended_action=f.recommended_action,
+            tool=f.tool,
+            tool_version=f.tool_version,
+        )
+        for f in findings_rows
+    ]
+
+    rev_out = None
+    certificate_eligible = False
+    if latest_rev:
+        certificate_eligible = bool(latest_rev.certificate_eligible)
+        rev_out = ReviewSummaryOut(
+            reviewer_id=latest_rev.reviewer_id,
+            decision=latest_rev.decision,
+            reason=latest_rev.reason,
+            score_override=float(latest_rev.score_override) if latest_rev.score_override is not None else None,
+            certificate_eligible=bool(latest_rev.certificate_eligible),
+            is_qc_sample=bool(latest_rev.is_qc_sample),
+            created_at=latest_rev.created_at.isoformat(),
+        )
+
+    return ReportDetailResponse(
+        report_id=str(report.id),
+        job_id=str(job.id),
+        submission_id=str(sub.id),
+        task_id=sub.task_id,
+        github_url=sub.github_url,
+        branch=sub.branch,
+        commit_hash=report.commit_hash,
+        rubric_version=rubric.version_tag if rubric else "v1.0.0",
+        tool_versions=report.tool_versions_json or {},
+        job_state=job.state,
+        score_total=float(report.score_total),
+        category_scores=report.category_scores_json or {},
+        score_band=report.score_band,
+        has_critical_security_hold=bool(report.has_critical_security_hold),
+        triage_queue=report.triage_queue,
+        could_run=bool(report.could_run),
+        could_not_run_reason=report.could_not_run_reason,
+        summary=report.summary,
+        plagiarism_report=report.plagiarism_report_json,
+        parameter_evaluations=report.parameter_evaluations_json,
+        final_report=report.final_report_json,
+        certificate_eligible=certificate_eligible,
+        latest_review=rev_out,
+        findings=findings_out,
+        created_at=report.created_at.isoformat(),
+    )
