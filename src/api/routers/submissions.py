@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from src.database.session import get_db, engine
 from src.database.models import Submission, Job
 from src.common.security.auth import get_current_user, CurrentUser
+from src.common.utils import parse_uuid
 from src.services.submission_service import SubmissionService
 from src.orchestrator.pipeline import run_evaluation_job
 
@@ -105,7 +106,7 @@ def resubmit_repository(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     """Triggers a resubmission check for an existing submission (e.g., after pushing fixes)."""
-    sub_uuid = uuid.UUID(submission_id) if isinstance(submission_id, str) else submission_id
+    sub_uuid = parse_uuid(submission_id, "submission_id")
     sub = db.query(Submission).filter(Submission.id == sub_uuid).first()
     if not sub:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found")
@@ -144,7 +145,7 @@ def get_submission_details(
 
     Students may only view their own submissions; admins may view all.
     """
-    submission_uuid = uuid.UUID(submission_id) if isinstance(submission_id, str) else submission_id
+    submission_uuid = parse_uuid(submission_id, "submission_id")
     submission = db.query(Submission).filter(Submission.id == submission_uuid).first()
     if not submission:
         raise HTTPException(

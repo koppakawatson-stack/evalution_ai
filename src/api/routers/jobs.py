@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from src.database.session import get_db
 from src.database.models import Job, Submission
 from src.common.security.auth import get_current_user, require_admin, CurrentUser
+from src.common.utils import parse_uuid
 
 router = APIRouter(tags=["Jobs"])
 
@@ -36,7 +37,7 @@ def get_job_status(
 
     Students may only check jobs associated with their own submissions.
     """
-    job_uuid = uuid.UUID(job_id) if isinstance(job_id, str) else job_id
+    job_uuid = parse_uuid(job_id, "job_id")
     job = db.query(Job).filter(Job.id == job_uuid).first()
     if not job:
         raise HTTPException(

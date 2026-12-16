@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from src.database.session import get_db
 from src.database.models import Report, Finding, Job, Submission, RubricVersion, Review
 from src.common.security.auth import get_current_user, CurrentUser
+from src.common.utils import parse_uuid
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
@@ -73,7 +74,7 @@ def get_job_report(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     """Returns full evidence-based evaluation report for a job."""
-    job_uuid = uuid.UUID(job_id) if isinstance(job_id, str) else job_id
+    job_uuid = parse_uuid(job_id, "job_id")
     job = db.query(Job).filter(Job.id == job_uuid).first()
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")

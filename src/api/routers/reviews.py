@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from src.database.session import get_db
 from src.database.models import Report, Review, Job, Submission, AuditLog
 from src.common.security.auth import get_current_user, CurrentUser
+from src.common.utils import parse_uuid
 from src.orchestrator.scoring_engine import determine_score_band
 
 router = APIRouter(prefix="/reviews", tags=["Reviews"])
@@ -149,7 +150,7 @@ def submit_human_review(
     """
     _require_reviewer(current_user)
 
-    job_uuid = uuid.UUID(job_id) if isinstance(job_id, str) else job_id
+    job_uuid = parse_uuid(job_id, "job_id")
     job = db.query(Job).filter(Job.id == job_uuid).first()
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
@@ -239,7 +240,7 @@ def get_job_audit_log(
     """Returns audit trail entries associated with a job, its submission, and its reviews."""
     _require_reviewer(current_user)
 
-    job_uuid = uuid.UUID(job_id) if isinstance(job_id, str) else job_id
+    job_uuid = parse_uuid(job_id, "job_id")
     job = db.query(Job).filter(Job.id == job_uuid).first()
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")

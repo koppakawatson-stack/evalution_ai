@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     # App
     PROJECT_NAME: str = "Internship Repo Evaluator"
     DEBUG: bool = False
+    ALLOW_DEV_HEADER_AUTH: bool = os.getenv("ALLOW_DEV_HEADER_AUTH", "false").lower() == "true"
+    INTERNAL_GATEWAY_SECRET: str = os.getenv("INTERNAL_GATEWAY_SECRET", "")
     API_V1_STR: str = "/api/v1"
     SECRET_KEY: str = os.getenv("SECRET_KEY", "super-secret-key-change-in-production-evaluation-platform")
 
