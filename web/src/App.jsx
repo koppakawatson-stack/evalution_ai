@@ -234,6 +234,23 @@ export default function App() {
     }
   };
 
+  const handleDownloadReport = async (format = "md") => {
+    if (!report) return;
+    const res = await fetch(`/api/v1/reports/${report.job_id}/download?format=${format}`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `evaluation-report-${report.job_id.slice(0, 8)}.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  };
+
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
     setReviewFeedback("");
@@ -514,6 +531,18 @@ export default function App() {
                   >
                     {report.certificate_eligible ? "✓ Certificate Eligible" : "Certificate Pending Human Approval"}
                   </span>
+                  <button
+                    onClick={() => handleDownloadReport("md")}
+                    className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-3 py-1.5 rounded-lg shadow-sm"
+                  >
+                    Download Report (.md)
+                  </button>
+                  <button
+                    onClick={() => handleDownloadReport("json")}
+                    className="text-xs bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-medium px-3 py-1.5 rounded-lg"
+                  >
+                    Export JSON
+                  </button>
                   <button
                     onClick={() => handleResubmit(report.submission_id)}
                     className="text-xs bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg"

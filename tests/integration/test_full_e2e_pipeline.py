@@ -120,6 +120,16 @@ def test_end_to_end_background_pipeline_report_and_review(e2e_client):
     assert m_resp.status_code == 200
     assert "evaluation_queue_depth" in m_resp.text
 
+    # 8. Download report endpoints (Markdown & JSON)
+    dl_md = client.get(f"/api/v1/reports/{job_id}/download?format=md", headers=student_headers)
+    assert dl_md.status_code == 200
+    assert "attachment;" in dl_md.headers.get("content-disposition", "")
+    assert "# Evaluation Report" in dl_md.text
+
+    dl_json = client.get(f"/api/v1/reports/{job_id}/download?format=json", headers=student_headers)
+    assert dl_json.status_code == 200
+    assert dl_json.json()["job_id"] == job_id
+
 
 def test_leaked_secret_repo_triggers_critical_hold_and_redacts(e2e_client):
     client, db = e2e_client
