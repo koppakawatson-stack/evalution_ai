@@ -29,13 +29,27 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.common.config import settings
+from src.common.security.path_validator import is_safe_path, PathSecurityError
 from src.database.session import Base
 from src.database.models import RubricVersion, Task, Submission, Job
 from src.orchestrator.scoring_engine import DEFAULT_WEIGHTS
 from src.orchestrator.pipeline import run_evaluation_job
 
+PROJECT_ROOT = Path(__file__).resolve().parent
+SAMPLES_ROOT = (PROJECT_ROOT / "samples").resolve()
 DEFAULT_DEMO_PASSPHRASE = "evalution-local-demo-passphrase"
 KDF_ITERATIONS = 480000
+
+
+def resolve_in_project(raw_path: str | Path) -> Path:
+    """Confines every harness file operation strictly inside PROJECT_ROOT."""
+    candidate = Path(raw_path)
+    if not candidate.is_absolute():
+        candidate = PROJECT_ROOT / candidate
+    resolved = candidate.resolve()
+    if not is_safe_path(PROJECT_ROOT, resolved):
+        raise PathSecurityError(f"Path '{raw_path}' escapes project root '{PROJECT_ROOT}'.")
+    return resolved
 
 
 def _get_passphrase(cli_passphrase: str | None = None) -> str:
@@ -161,6 +175,10 @@ def run_harness(config_data: Dict[str, Any]) -> List[Dict[str, Any]]:
     from src.database.models import Report
 
     for idx, sample_name in enumerate(config_data.get("sample_targets", []), start=1):
+        # Strictly confine sample targets to PROJECT_ROOT/samples/
+        sample_dir = (SAMPLES_ROOT / sample_name).resolve()
+        if sample_dir.parent != SAMPLES_ROOT or not sample_dir.is_dir():
+            raise PathSecurityError(f"Sample target '{sample_name}' is outside '{SAMPLES_ROOT}'.")
         commit_hash = f"{idx:040x}"
         sub = Submission(
             student_id=f"harness-student-{idx}",
@@ -215,11 +233,11 @@ def main() -> None:
     args = parser.parse_args()
 
     passphrase = _get_passphrase(args.passphrase)
-    target_path = Path(args.file)
+    target_path = resolve_in_project(args.file)
 
     if args.action == "encrypt":
         data = (
-            json.loads(Path(args.input).read_text(encoding="utf-8"))
+            json.loads(resolve_in_project(args.input).read_text(encoding="utf-8"))
             if args.input
             else build_default_harness_info()
         )
