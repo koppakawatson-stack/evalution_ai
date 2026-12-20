@@ -39,13 +39,12 @@ export default function App() {
   const [role, setRole] = useState("student");
   const [userId, setUserId] = useState("student-demo");
   const [activeTab, setActiveTab] = useState("submit"); // submit | verify | reviewer
-  const [tasks, setTasks] = useState([]);
   const [samples, setSamples] = useState([]);
 
   // Submission state
   const [taskId, setTaskId] = useState("task-python-intern-01");
   const [githubUrl, setGithubUrl] = useState("https://github.com/samples/perfect-repo");
-  const [branch, setBranch] = useState("main");
+  const branch = "main";
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submittedJob, setSubmittedJob] = useState(null);
@@ -99,7 +98,6 @@ export default function App() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          setTasks(data);
           setTaskId(data[0].id);
         }
       })
@@ -356,46 +354,16 @@ export default function App() {
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                    Assigned Project / Task
+                    GitHub Repository URL
                   </label>
-                  <select
-                    value={taskId}
-                    onChange={(e) => setTaskId(e.target.value)}
+                  <input
+                    type="text"
+                    value={githubUrl}
+                    onChange={(e) => setGithubUrl(e.target.value)}
+                    placeholder="https://github.com/owner/repository"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                  >
-                    {tasks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.title} ({t.rubric_version})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                      GitHub Repository URL
-                    </label>
-                    <input
-                      type="text"
-                      value={githubUrl}
-                      onChange={(e) => setGithubUrl(e.target.value)}
-                      placeholder="https://github.com/owner/repository"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">
-                      Branch
-                    </label>
-                    <input
-                      type="text"
-                      value={branch}
-                      onChange={(e) => setBranch(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                    />
-                  </div>
+                    required
+                  />
                 </div>
 
                 {/* Quick-fill /samples buttons */}
