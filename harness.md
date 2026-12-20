@@ -39,7 +39,7 @@
 
 1. **Deterministic Scoring Only:**
    - 5-Area Rubric (`src/orchestrator/scoring_engine.py`): `functionality`, `code_quality`, `security`, `performance`, `architecture_docs` weighted `20%` each.
-   - 12-Parameter / 13-Section Rubric (`src/orchestrator/rubric_12param.py`): fixed parameter weights totaling `100.0` marks.
+   - Rubric v2.0 (`src/orchestrator/rubric_v2.py`): 10 main parameters totaling `100.0` marks (Parameter 3 Code Quality = 20 marks composed of 4 sub-parameters: Maintainability, Functionality, Correctness, Code Structure & Architecture). Historical v1.0 (`src/orchestrator/rubric_12param.py`) reports remain preserved without recalculation.
    - Score Bands (`determine_score_band`): `90–100` `Excellent`, `75–89` `Good`, `60–74` `Needs improvement`, `< 60` `Not approved`.
    - **Zero AI Score Influence:** Findings with `tool == "ai_explainer"` are explicitly skipped in both `calculate_report_scores()` and `build_12_parameter_evaluations()`.
 2. **Human Review & Certificate Gate (`src/api/routers/reviews.py`):**

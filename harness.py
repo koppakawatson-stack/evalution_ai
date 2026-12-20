@@ -97,7 +97,7 @@ def build_default_harness_info() -> Dict[str, Any]:
     return {
         "project_name": settings.PROJECT_NAME,
         "repository_url": "https://github.com/koppakawatson-stack/evalution_ai",
-        "rubric_version": "v1.0.0",
+        "rubric_version": "v2.0.0",
         "tech_stack": {
             "frontend": ["React 18", "Tailwind CSS", "Vite"],
             "backend": ["Python 3.12+", "FastAPI", "SQLAlchemy 2.0", "Alembic"],
@@ -151,7 +151,7 @@ def run_harness(config_data: Dict[str, Any]) -> List[Dict[str, Any]]:
 
     rubric = RubricVersion(
         id=uuid.uuid4(),
-        version_tag=config_data.get("rubric_version", "v1.0.0"),
+        version_tag=config_data.get("rubric_version", "v2.0.0"),
         title="Harness Rubric",
         weights_json=DEFAULT_WEIGHTS,
         criteria_rules_json={},

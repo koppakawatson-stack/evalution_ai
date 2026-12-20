@@ -17,7 +17,13 @@ import httpx
 
 from src.common.config import settings
 from src.common.security.secret_redactor import redact_secrets
-from src.ai_service.prompt_templates import SYSTEM_PROMPT, build_rag_explanation_prompt
+from src.ai_service.prompt_templates import (
+    SYSTEM_PROMPT,
+    RUBRIC_V2_SYSTEM_PROMPT,
+    build_rag_explanation_prompt,
+    build_rubric_v2_evaluation_prompt,
+)
+from src.orchestrator.rubric_v2 import RubricV2EvaluationSchema
 
 CHEAP_MODEL = os.getenv("LLM_FAST_MODEL", "gpt-4o-mini")
 STRONG_MODEL = os.getenv("LLM_STRONG_MODEL", "gpt-4o")
@@ -92,7 +98,7 @@ class AIExplanationService:
         self.max_cost_usd = max_cost_usd
         self._client = http_client
 
-    def _call_ollama(self, model: str, prompt: str) -> Optional[Dict[str, Any]]:
+    def _call_ollama(self, model: str, prompt: str, system_prompt: str = SYSTEM_PROMPT) -> Optional[Dict[str, Any]]:
         url = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/chat"
         payload = {
             "model": model,
@@ -100,7 +106,7 @@ class AIExplanationService:
             "format": "json",
             "options": {"temperature": 0.0},
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt},
             ],
         }
@@ -117,14 +123,14 @@ class AIExplanationService:
             return None
         return None
 
-    def _call_openai(self, model: str, prompt: str, api_key: str) -> Optional[Dict[str, Any]]:
+    def _call_openai(self, model: str, prompt: str, api_key: str, system_prompt: str = SYSTEM_PROMPT) -> Optional[Dict[str, Any]]:
         llm_url = os.getenv("LLM_API_URL", "https://api.openai.com/v1/chat/completions")
         payload = {
             "model": model,
             "response_format": {"type": "json_object"},
             "temperature": 0.0,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt},
             ],
         }
@@ -233,3 +239,38 @@ class AIExplanationService:
             )
 
         return raw_finding
+
+    def evaluate_rubric_v2(
+        self,
+        tool_summary: str,
+        retrieved_chunks: List[Dict[str, Any]],
+        manifest_files: List[Dict[str, Any]],
+        is_uncertain: bool = False,
+    ) -> Optional[RubricV2EvaluationSchema]:
+        """Requests structured 10-parameter Rubric v2.0 JSON from the configured LLM and validates it strictly.
+
+        Returns None if LLM is offline or returns invalid schema so deterministic backend scoring proceeds safely.
+        """
+        manifest_paths = [mf["path"] for mf in manifest_files]
+        prompt = build_rubric_v2_evaluation_prompt(tool_summary, manifest_paths, retrieved_chunks)
+        provider = os.getenv("LLM_PROVIDER", settings.LLM_PROVIDER).lower()
+        api_key = os.getenv("OPENAI_API_KEY", "")
+
+        raw_json: Optional[Dict[str, Any]] = None
+        if provider == "ollama" or (provider == "auto" and (self._client is not None or is_ollama_available())):
+            model = select_model(is_uncertain=is_uncertain, provider="ollama")
+            raw_json = self._call_ollama(model, prompt, system_prompt=RUBRIC_V2_SYSTEM_PROMPT)
+
+        if raw_json is None and api_key and provider in ("openai", "auto"):
+            model = select_model(is_uncertain=is_uncertain, provider="openai")
+            raw_json = self._call_openai(model, prompt, api_key, system_prompt=RUBRIC_V2_SYSTEM_PROMPT)
+
+        if not isinstance(raw_json, dict):
+            return None
+
+        # Force certificate_eligible=False before Pydantic validation if LLM attempted to set it
+        raw_json["certificate_eligible"] = False
+        try:
+            return RubricV2EvaluationSchema.model_validate(raw_json)
+        except Exception:
+            return None

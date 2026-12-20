@@ -75,12 +75,15 @@ def init_db_and_seed():
 
     db = SessionLocal()
     try:
-        rubric = db.query(RubricVersion).filter(RubricVersion.version_tag == "v1.0.0").first()
-        if not rubric:
-            rubric = RubricVersion(
+        from src.orchestrator.rubric_v2 import RUBRIC_V2_PARAMETERS, CODE_QUALITY_SUBPARAMETERS
+
+        # Preserve historical v1.0.0 rubric (marked inactive for new submissions)
+        rubric_v1 = db.query(RubricVersion).filter(RubricVersion.version_tag == "v1.0.0").first()
+        if not rubric_v1:
+            rubric_v1 = RubricVersion(
                 id=uuid.uuid4(),
                 version_tag="v1.0.0",
-                title="Internship Project Validation Rubric v1.0",
+                title="Internship Project Validation Rubric v1.0 (12-Parameter)",
                 weights_json={
                     "functionality": 0.20,
                     "code_quality": 0.20,
@@ -95,9 +98,37 @@ def init_db_and_seed():
                     "performance": {"fail_penalty": 20.0, "warn_penalty": 10.0},
                     "architecture_docs": {"fail_penalty": 25.0, "warn_penalty": 10.0},
                 },
+                is_active=False,
+            )
+            db.add(rubric_v1)
+            db.flush()
+        else:
+            rubric_v1.is_active = False
+
+        # Seed active Rubric v2.0.0 (10-Parameter Evaluation System)
+        rubric_v2 = db.query(RubricVersion).filter(RubricVersion.version_tag == "v2.0.0").first()
+        if not rubric_v2:
+            rubric_v2 = RubricVersion(
+                id=uuid.uuid4(),
+                version_tag="v2.0.0",
+                title="Internship Project Validation Rubric v2.0 (10-Parameter)",
+                weights_json={
+                    "functionality": 0.20,
+                    "code_quality": 0.20,
+                    "security": 0.20,
+                    "performance": 0.20,
+                    "architecture_docs": 0.20,
+                },
+                criteria_rules_json={
+                    "evaluation_version": "2.0",
+                    "total_parameters": 10,
+                    "maximum_score": 100,
+                    "parameters": RUBRIC_V2_PARAMETERS,
+                    "code_quality_sub_parameters": CODE_QUALITY_SUBPARAMETERS,
+                },
                 is_active=True,
             )
-            db.add(rubric)
+            db.add(rubric_v2)
             db.flush()
 
         default_tasks = [
@@ -122,12 +153,15 @@ def init_db_and_seed():
                         id=t["id"],
                         title=t["title"],
                         description=t["description"],
-                        rubric_version_id=rubric.id,
+                        rubric_version_id=rubric_v2.id,
                         allowed_languages=t["allowed_languages"],
                         max_repository_size_kb=102400,
                         is_active=True,
                     )
                 )
+            elif existing.rubric_version_id == rubric_v1.id:
+                # Point existing default tasks to Rubric v2.0 for all new evaluations
+                existing.rubric_version_id = rubric_v2.id
         db.commit()
     except Exception as exc:
         logger.warning("Database seed skipped or failed: %s", exc)

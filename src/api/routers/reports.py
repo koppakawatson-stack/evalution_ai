@@ -49,6 +49,7 @@ class ReportDetailResponse(BaseModel):
     branch: str
     commit_hash: str
     rubric_version: str
+    evaluation_version: str = "2.0"
     tool_versions: Dict[str, Any]
     job_state: str
     score_total: float
@@ -135,6 +136,12 @@ def get_job_report(
             created_at=latest_rev.created_at.isoformat(),
         )
 
+    eval_version = (
+        str((report.final_report_json or {}).get("evaluation_version"))
+        if (report.final_report_json and "evaluation_version" in report.final_report_json)
+        else ("1.0" if (rubric and rubric.version_tag.startswith("v1")) else "2.0")
+    )
+
     return ReportDetailResponse(
         report_id=str(report.id),
         job_id=str(job.id),
@@ -143,7 +150,8 @@ def get_job_report(
         github_url=sub.github_url,
         branch=sub.branch,
         commit_hash=report.commit_hash,
-        rubric_version=rubric.version_tag if rubric else "v1.0.0",
+        rubric_version=rubric.version_tag if rubric else "v2.0.0",
+        evaluation_version=eval_version,
         tool_versions=report.tool_versions_json or {},
         job_state=job.state,
         score_total=float(report.score_total),
@@ -172,7 +180,7 @@ def _format_markdown_report(rep: ReportDetailResponse) -> str:
         f"- **Submission ID:** `{rep.submission_id}`",
         f"- **Task ID:** `{rep.task_id}`",
         f"- **Branch / Commit:** `{rep.branch}` @ `{rep.commit_hash}`",
-        f"- **Rubric Version:** `{rep.rubric_version}`",
+        f"- **Rubric Version:** `{rep.rubric_version}` (Evaluation v{rep.evaluation_version})",
         f"- **Overall Score:** **{rep.score_total:.2f} / 100** ({rep.score_band})",
         f"- **Certificate Eligible:** {'Yes' if rep.certificate_eligible else 'Pending Human Approval'}",
         f"- **Critical Security Hold:** {'YES' if rep.has_critical_security_hold else 'No'}",
@@ -183,11 +191,23 @@ def _format_markdown_report(rep: ReportDetailResponse) -> str:
         lines.append(f"- **{cat}:** {float(val):.2f} / 100")
 
     if rep.parameter_evaluations:
-        lines.extend(["", "## 12-Parameter Evaluation"])
+        heading = "## 10-Parameter Evaluation (Rubric v2.0)" if rep.evaluation_version == "2.0" else "## 12-Parameter Evaluation (Historical v1.0)"
+        lines.extend(["", heading])
         for p in rep.parameter_evaluations:
-            lines.append(
-                f"- **{p['parameter_name']}** — {p['evaluation_status']} ({p['marks_awarded']}/{p['max_marks']}): {p['explanation']}"
-            )
+            if "name" in p:
+                # Rubric v2.0 parameter structure
+                lines.append(
+                    f"- **{p['id']}. {p['name']}** — {p['status']} ({p['score']}/{p['max_score']}) | Confidence: {p['confidence']}"
+                )
+                for sub in p.get("sub_parameters") or []:
+                    lines.append(
+                        f"  - **{sub['id']} {sub['name']}** — {sub['status']} ({sub['score']}/{sub['max_score']}) | Confidence: {sub['confidence']}"
+                    )
+            else:
+                # Historical v1.0 parameter structure
+                lines.append(
+                    f"- **{p['parameter_name']}** — {p['evaluation_status']} ({p['marks_awarded']}/{p['max_marks']}): {p['explanation']}"
+                )
 
     lines.extend(["", f"## Evidence-Based Findings ({len(rep.findings)})"])
     for f in rep.findings:

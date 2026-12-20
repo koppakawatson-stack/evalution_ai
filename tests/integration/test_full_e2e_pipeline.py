@@ -26,8 +26,8 @@ def e2e_db():
 
     rubric = RubricVersion(
         id=uuid.uuid4(),
-        version_tag="v1.0.0-e2e",
-        title="E2E Rubric",
+        version_tag="v2.0.0-e2e",
+        title="E2E Rubric v2.0",
         weights_json=DEFAULT_WEIGHTS,
         criteria_rules_json={},
     )
@@ -85,18 +85,20 @@ def test_end_to_end_background_pipeline_report_and_review(e2e_client):
     # 2. Execute background pipeline synchronously on test DB
     run_evaluation_job(job_id, db=db)
 
-    # 3. Verify report endpoint
+    # 3. Verify report endpoint uses Rubric v2.0 (10 parameters + 4 Code Quality sub-parameters)
     rep_resp = client.get(f"/api/v1/reports/{job_id}", headers=student_headers)
     assert rep_resp.status_code == 200
     rep = rep_resp.json()
-    assert rep["score_total"] >= 90.0
-    assert rep["score_band"] == "Excellent"
+    assert rep["evaluation_version"] == "2.0"
+    assert len(rep["parameter_evaluations"]) == 10
+    assert len(rep["parameter_evaluations"][2]["sub_parameters"]) == 4
+    assert rep["parameter_evaluations"][5]["status"] == "NOT_VERIFIABLE"
     assert rep["certificate_eligible"] is False  # Never granted before human approval
     assert rep["could_run"] is True
     assert len(rep["findings"]) > 0
 
-    # 4. Reviewer checks triage queue
-    q_resp = client.get("/api/v1/reviews/queues?queue=clear_pass", headers=admin_headers)
+    # 4. Reviewer checks triage queue (needs_review due to NOT_VERIFIABLE runtime performance)
+    q_resp = client.get("/api/v1/reviews/queues?queue=needs_review", headers=admin_headers)
     assert q_resp.status_code == 200
     assert any(item["job_id"] == job_id for item in q_resp.json())
 

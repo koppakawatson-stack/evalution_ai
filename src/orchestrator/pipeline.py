@@ -31,6 +31,7 @@ from src.orchestrator.repo_fetcher import RepoFetcher
 from src.orchestrator.sandbox_driver import SandboxDriver
 from src.orchestrator.scoring_engine import calculate_report_scores
 from src.orchestrator.rubric_12param import build_12_parameter_evaluations, build_13_section_final_report
+from src.orchestrator.rubric_v2 import calculate_rubric_v2_evaluation
 from src.orchestrator.plagiarism import check_plagiarism_for_job
 from src.ai_service.chunker import chunk_repository_from_manifest
 from src.ai_service.retriever import index_job_chunks, retrieve_hybrid_evidence
@@ -143,7 +144,8 @@ def run_evaluation_job(job_id: str, db: Optional[Session] = None) -> None:
             ai_service = AIExplanationService()
             could_run = sandbox_report["execution_status"] not in ("could_not_run", "timed_out", "oom_killed")
 
-            # Generate AI evidence explanations across all 5 rubric areas using Strong Hybrid RAG
+            # Collect all retrieved chunks across areas for Rubric v2.0 structured LLM analysis
+            all_retrieved_chunks = []
             rag_queries = [
                 ("func-core-implementation", "functionality", "main implementation business logic api endpoints tests"),
                 ("qual-maintainability-review", "code_quality", "readability modularity functions classes error handling todo"),
@@ -153,6 +155,7 @@ def run_evaluation_job(job_id: str, db: Optional[Session] = None) -> None:
             ]
             for criterion, cat, query in rag_queries:
                 retrieved = retrieve_hybrid_evidence(db, str(job.id), query)
+                all_retrieved_chunks.extend(retrieved)
                 is_uncertain = (not could_run) or any(f["status"] == "needs_manual_review" for f in normalized_findings)
                 try:
                     ai_finding = ai_service.explain_criterion(
@@ -193,37 +196,66 @@ def run_evaluation_job(job_id: str, db: Optional[Session] = None) -> None:
             # Plagiarism Flag (Phase 9)
             plag_result = check_plagiarism_for_job(db, str(job.id))
 
-            # Deterministic Scoring (Phase 5)
-            score_result = calculate_report_scores(
-                findings=normalized_findings,
-                weights=rubric.weights_json,
-                criteria_rules=rubric.criteria_rules_json,
-                could_run=could_run,
-                could_not_run_reason=sandbox_report.get("could_not_run_reason"),
-                rubric_version_tag=rubric.version_tag,
-                commit_hash=job.commit_hash,
-                tool_versions=sandbox_report["tool_metadata"],
-            )
-
-            # Deterministic 12-Parameter Evaluation & 13-Section Final Report
-            param_evals = build_12_parameter_evaluations(
-                findings=normalized_findings,
-                manifest_files=manifest_files,
-                could_run=could_run,
-                could_not_run_reason=sandbox_report.get("could_not_run_reason"),
-                plagiarism_report=plag_result,
-            )
-            final_report = build_13_section_final_report(
-                student_id=submission.student_id,
-                task_id=submission.task_id,
-                submission_id=str(submission.id),
-                github_url=submission.github_url,
-                commit_hash=job.commit_hash,
-                project_overview=f"Automated evaluation for {submission.repository_owner}/{submission.repository_name} ({submission.primary_language}).",
-                parameter_evaluations=param_evals,
-                findings=normalized_findings,
-                has_critical_security_hold=score_result["has_critical_security_hold"],
-            )
+            # Select Rubric v1.0 ONLY when explicitly pinned to legacy 'v1.0.0'; default all new evaluations to Rubric v2.0
+            if rubric.version_tag == "v1.0.0":
+                score_result = calculate_report_scores(
+                    findings=normalized_findings,
+                    weights=rubric.weights_json,
+                    criteria_rules=rubric.criteria_rules_json,
+                    could_run=could_run,
+                    could_not_run_reason=sandbox_report.get("could_not_run_reason"),
+                    rubric_version_tag=rubric.version_tag,
+                    commit_hash=job.commit_hash,
+                    tool_versions=sandbox_report["tool_metadata"],
+                )
+                param_evals = build_12_parameter_evaluations(
+                    findings=normalized_findings,
+                    manifest_files=manifest_files,
+                    could_run=could_run,
+                    could_not_run_reason=sandbox_report.get("could_not_run_reason"),
+                    plagiarism_report=plag_result,
+                )
+                final_report = build_13_section_final_report(
+                    student_id=submission.student_id,
+                    task_id=submission.task_id,
+                    submission_id=str(submission.id),
+                    github_url=submission.github_url,
+                    commit_hash=job.commit_hash,
+                    project_overview=f"Automated evaluation for {submission.repository_owner}/{submission.repository_name} ({submission.primary_language}).",
+                    parameter_evaluations=param_evals,
+                    findings=normalized_findings,
+                    has_critical_security_hold=score_result["has_critical_security_hold"],
+                )
+            else:
+                # Rubric v2.0: 10-Parameter Evaluation System (with 4 Code Quality sub-parameters)
+                readme_lines = sum(
+                    file_line_counts.get(mf["path"], 0)
+                    for mf in manifest_files
+                    if mf["path"].lower().startswith("readme")
+                )
+                llm_v2 = ai_service.evaluate_rubric_v2(
+                    tool_summary=f"Sandbox={sandbox_report['execution_status']}, tests passed={sandbox_report['test_suite_result']['passed']}, failed={sandbox_report['test_suite_result']['failed']}",
+                    retrieved_chunks=all_retrieved_chunks,
+                    manifest_files=manifest_files,
+                    is_uncertain=(not could_run),
+                )
+                score_result = calculate_rubric_v2_evaluation(
+                    findings=normalized_findings,
+                    manifest_files=manifest_files,
+                    could_run=could_run,
+                    could_not_run_reason=sandbox_report.get("could_not_run_reason"),
+                    plagiarism_report=plag_result,
+                    readme_quality_lines=readme_lines,
+                    llm_v2_analysis=llm_v2,
+                    student_id=submission.student_id,
+                    task_id=submission.task_id,
+                    submission_id=str(submission.id),
+                    github_url=submission.github_url,
+                    commit_hash=job.commit_hash,
+                    tool_versions=sandbox_report["tool_metadata"],
+                )
+                param_evals = score_result["parameter_evaluations"]
+                final_report = score_result["final_report"]
 
             report = Report(
                 job_id=job_uuid,

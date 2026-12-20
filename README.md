@@ -28,7 +28,7 @@ An automated, evidence-based internship project evaluation engine with three dis
 | **Database & Migrations** | PostgreSQL 16 + `pgvector` (with SQLite local dev fallback), SQLAlchemy 2.0, Alembic, Psycopg 3 |
 | **Queue & Object Storage** | RabbitMQ 3.13 (Quorum, Retry & DLQ), `aio-pika`, Transactional Outbox, MinIO (S3-compatible) |
 | **Untrusted Sandbox & Scanners** | Docker (non-root, `--network none`, `--read-only`, `--cap-drop ALL`, optional gVisor `runsc`), Pytest (`8.2.2`), Semgrep (`1.78.0`), `defusedxml`, Secret Redactor, Token k-shingle Plagiarism Detector |
-| **Deterministic Scoring** | Python `Decimal` rule engine: 5-area weighted rubric (20% each) + 12-parameter / 13-section evaluator |
+| **Deterministic Scoring** | Python `Decimal` rule engine: 5-area weighted rubric (20% each) + Rubric v2.0 10-parameter evaluator (with 4 Code Quality sub-parameters) & v1.0 historical support |
 | **AI & Strong RAG Pipeline** | CodeBERT (`microsoft/codebert-base`), `transformers` + `torch`, 1536-dim hybrid embeddings (`pgvector` + BM25 + Reciprocal Rank Fusion + CodeBERT reranker), Ollama (`qwen2.5-coder:7b` / `14b`, `nomic-embed-text`) & OpenAI-compatible routing, anti-injection fences, manifest citation verification |
 | **Observability & Ops** | Prometheus (`/metrics`), Grafana dashboards & DLQ alerts, `k6` load testing, Docker Compose (SHA-256 digest-pinned), `pg_dump` backup script |
 

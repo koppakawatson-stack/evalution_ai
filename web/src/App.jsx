@@ -56,6 +56,7 @@ export default function App() {
   const [jobStatus, setJobStatus] = useState(null);
   const [report, setReport] = useState(null);
   const [reportError, setReportError] = useState("");
+  const [codeQualityExpanded, setCodeQualityExpanded] = useState(false);
 
   // Reviewer state
   const [triageFilter, setTriageFilter] = useState("all");
@@ -624,13 +625,15 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 12-Parameter Evaluation Breakdown & Final Recommendation */}
+                {/* 10-Parameter Evaluation Breakdown (Rubric v2.0) / Historical v1.0 Fallback */}
                 {Array.isArray(report.parameter_evaluations) && report.parameter_evaluations.length > 0 && (
                   <section className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900">
-                          12-Parameter Standardized Evaluation
+                          {report.evaluation_version === "1.0"
+                            ? "12-Parameter Standardized Evaluation (Historical v1.0)"
+                            : `10-Parameter Standardized Evaluation (Rubric v${report.evaluation_version || "2.0"})`}
                         </h3>
                         {report.final_report?.["13_final_recommendation"] && (
                           <p className="text-xs text-slate-600 mt-0.5">
@@ -646,29 +649,107 @@ export default function App() {
                       )}
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {report.parameter_evaluations.map((p) => (
-                        <div key={p.parameter_name} className="border border-slate-200 rounded-lg p-3.5 space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-slate-800">{p.parameter_name}</span>
-                            <span
-                              className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${statusBadgeClass(
-                                p.evaluation_status === "Pass"
-                                  ? "passed"
-                                  : p.evaluation_status === "Fail"
-                                  ? "failed"
-                                  : "warning"
-                              )}`}
+                      {report.parameter_evaluations.map((p) => {
+                        const isV2 = typeof p.name === "string";
+                        const title = isV2 ? `${p.id}. ${p.name}` : p.parameter_name;
+                        const statusVal = isV2 ? p.status : p.evaluation_status;
+                        const awarded = isV2 ? p.score : p.marks_awarded;
+                        const maxMarks = isV2 ? p.max_score : p.max_marks;
+                        const confVal = isV2 ? p.confidence : p.confidence_level;
+                        const evidenceText = isV2
+                          ? (Array.isArray(p.evidence) && p.evidence.length > 0 ? p.evidence.join(" | ") : "No evidence recorded")
+                          : p.evidence_found;
+                        const hasSubs = Array.isArray(p.sub_parameters) && p.sub_parameters.length > 0;
+                        const normStatus = (statusVal || "").toUpperCase();
+                        const badgeKind =
+                          normStatus === "PASS"
+                            ? "passed"
+                            : normStatus === "FAIL"
+                            ? "failed"
+                            : "warning";
+
+                        return (
+                          <div
+                            key={title}
+                            className={`border rounded-lg p-3.5 space-y-2 ${
+                              hasSubs
+                                ? "md:col-span-2 border-indigo-200 bg-indigo-50/30"
+                                : "border-slate-200"
+                            }`}
+                          >
+                            <div
+                              onClick={hasSubs ? () => setCodeQualityExpanded((prev) => !prev) : undefined}
+                              role={hasSubs ? "button" : undefined}
+                              tabIndex={hasSubs ? 0 : undefined}
+                              onKeyDown={
+                                hasSubs
+                                  ? (e) => {
+                                      if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        setCodeQualityExpanded((prev) => !prev);
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              className={`flex items-center justify-between gap-2 ${
+                                hasSubs ? "cursor-pointer select-none" : ""
+                              }`}
                             >
-                              {p.evaluation_status} • {p.marks_awarded}/{p.max_marks}
-                            </span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-slate-800">{title}</span>
+                                {hasSubs && (
+                                  <span className="text-[11px] font-medium text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">
+                                    {codeQualityExpanded ? "▼ Collapse 4 Sub-Parameters" : "▶ Expand 4 Sub-Parameters"}
+                                  </span>
+                                )}
+                              </div>
+                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${statusBadgeClass(badgeKind)}`}>
+                                {statusVal} • {awarded}/{maxMarks}
+                              </span>
+                            </div>
+
+                            {p.explanation && <p className="text-xs text-slate-600">{p.explanation}</p>}
+
+                            <p className="text-[11px] text-slate-500">
+                              Evidence: {evidenceText} • Confidence: {confVal}
+                              {p.human_review_required ? " • Human Review Required" : ""}
+                            </p>
+
+                            {/* Expandable 4 Sub-Parameters for Parameter 3 (Code Quality) */}
+                            {hasSubs && codeQualityExpanded && (
+                              <div className="pt-2 mt-2 border-t border-indigo-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {p.sub_parameters.map((sub) => {
+                                  const subNorm = (sub.status || "").toUpperCase();
+                                  const subBadge =
+                                    subNorm === "PASS"
+                                      ? "passed"
+                                      : subNorm === "FAIL"
+                                      ? "failed"
+                                      : "warning";
+                                  return (
+                                    <div key={sub.id} className="bg-white border border-slate-200 rounded-md p-3 space-y-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-slate-800">
+                                          {sub.id} {sub.name}
+                                        </span>
+                                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${statusBadgeClass(subBadge)}`}>
+                                          {sub.status} • {sub.score}/{sub.max_score}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-slate-500">
+                                        Confidence: {sub.confidence}
+                                      </p>
+                                      <p className="text-[11px] text-slate-600">
+                                        Evidence: {(sub.evidence || []).join(" | ") || "None"}
+                                      </p>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
-                          <p className="text-xs text-slate-600">{p.explanation}</p>
-                          <p className="text-[11px] text-slate-500">
-                            Evidence: {p.evidence_found} • Confidence: {p.confidence_level}
-                            {p.human_review_required ? " • Human Review Required" : ""}
-                          </p>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </section>
                 )}
