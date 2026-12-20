@@ -44,6 +44,7 @@ export default function App() {
   // Submission state
   const [taskId, setTaskId] = useState("task-python-intern-01");
   const [githubUrl, setGithubUrl] = useState("https://github.com/samples/perfect-repo");
+  const [problemStatement, setProblemStatement] = useState("");
   const branch = "main";
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -203,7 +204,12 @@ export default function App() {
       const res = await fetch("/api/v1/submissions", {
         method: "POST",
         headers: authHeaders(),
-        body: JSON.stringify({ task_id: taskId, github_url: githubUrl, branch }),
+        body: JSON.stringify({
+          task_id: taskId,
+          github_url: githubUrl,
+          branch,
+          problem_statement: problemStatement.trim() || null,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -363,6 +369,19 @@ export default function App() {
                     placeholder="https://github.com/owner/repository"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                     required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">
+                    Problem Statement <span className="font-normal text-slate-400">(Optional)</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={problemStatement}
+                    onChange={(e) => setProblemStatement(e.target.value)}
+                    placeholder="Optional: Paste or write the project problem statement to evaluate against (leave blank to infer from repository README)..."
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-y"
                   />
                 </div>
 

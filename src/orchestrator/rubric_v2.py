@@ -8,6 +8,7 @@ Implements:
 - Deterministic Python Decimal scoring (LLM never overrides marks or grants certificates)
 """
 
+import re
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
@@ -155,6 +156,7 @@ def calculate_rubric_v2_evaluation(
     github_url: str = "",
     commit_hash: str = "",
     tool_versions: Optional[Dict[str, str]] = None,
+    problem_statement: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Deterministically evaluates Rubric v2.0 (10 parameters + 4 Code Quality sub-parameters)."""
     tool_findings = [f for f in findings if f.get("tool") != "ai_explainer"]
@@ -197,6 +199,7 @@ def calculate_rubric_v2_evaluation(
         return base_ev
 
     # --- Parameter 1: Problem Statement Matching (8 marks) ---
+    ps_clean = (problem_statement or "").strip()
     if not manifest_files:
         p1 = RubricV2Parameter(
             id=1, name="Problem Statement Matching", score=0.0, max_score=8.0,
@@ -206,18 +209,39 @@ def calculate_rubric_v2_evaluation(
         )
     else:
         ratio1 = 1.0 if (could_run and test_failed == 0 and has_readme) else (0.625 if (has_tests or has_readme) else 0.375)
+        p1_evidence = [
+            f"Manifest files verified: {len(manifest_files)}; README present={has_readme}",
+            *_format_refs(arch_findings + func_findings[:2]),
+        ]
+        p1_review_needed = not could_run
+        p1_explanation = "Evaluated repository implementation and tests against project requirements."
+        if ps_clean:
+            stopwords = {"the", "and", "for", "with", "that", "this", "from", "into", "using", "build", "create", "project", "system", "app"}
+            terms = [w for w in dict.fromkeys(re.findall(r"[a-z0-9_]{3,}", ps_clean.lower())) if w not in stopwords][:15]
+            corpus = " ".join(paths).lower() + " " + " ".join(
+                f"{f.get('explanation', '')} {f.get('evidence', '')}".lower() for f in findings
+            )
+            matched_terms = [t for t in terms if t in corpus]
+            p1_evidence.insert(
+                0,
+                f"Submitted Problem Statement ({len(ps_clean)} chars): {len(matched_terms)}/{len(terms)} key terms matched verified files/evidence.",
+            )
+            if terms and not matched_terms:
+                ratio1 = min(ratio1, 0.5)
+                p1_review_needed = True
+                p1_explanation = "Submitted problem statement keywords did not clearly match verified files/evidence; flagged for human review."
+            else:
+                p1_explanation = "Evaluated repository implementation and tests against the submitted Problem Statement."
+
         s1 = _round2(8.0 * ratio1)
         p1 = RubricV2Parameter(
             id=1, name="Problem Statement Matching", score=s1, max_score=8.0,
             status="PASS" if ratio1 >= 0.9 else "PARTIAL",
-            confidence="HIGH" if could_run else "MEDIUM",
-            evidence=_merge_evidence([
-                f"Manifest files verified: {len(manifest_files)}; README present={has_readme}",
-                *_format_refs(arch_findings + func_findings[:2]),
-            ], 1),
-            human_review_required=not could_run,
-            explanation="Evaluated repository implementation and tests against project requirements.",
-            recommended_improvements=[] if could_run else ["Resolve execution errors to verify full requirement coverage."],
+            confidence="HIGH" if (could_run and not p1_review_needed) else "MEDIUM",
+            evidence=_merge_evidence(p1_evidence, 1),
+            human_review_required=p1_review_needed,
+            explanation=p1_explanation,
+            recommended_improvements=[] if not p1_review_needed else ["Reviewer should verify alignment with the problem statement and execution results."],
         )
 
     # --- Parameter 2: Originality and Similarity (8 marks) ---

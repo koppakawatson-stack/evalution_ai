@@ -246,13 +246,19 @@ class AIExplanationService:
         retrieved_chunks: List[Dict[str, Any]],
         manifest_files: List[Dict[str, Any]],
         is_uncertain: bool = False,
+        problem_statement: Optional[str] = None,
     ) -> Optional[RubricV2EvaluationSchema]:
         """Requests structured 10-parameter Rubric v2.0 JSON from the configured LLM and validates it strictly.
 
         Returns None if LLM is offline or returns invalid schema so deterministic backend scoring proceeds safely.
         """
         manifest_paths = [mf["path"] for mf in manifest_files]
-        prompt = build_rubric_v2_evaluation_prompt(tool_summary, manifest_paths, retrieved_chunks)
+        prompt = build_rubric_v2_evaluation_prompt(
+            tool_summary,
+            manifest_paths,
+            retrieved_chunks,
+            problem_statement=problem_statement,
+        )
         provider = os.getenv("LLM_PROVIDER", settings.LLM_PROVIDER).lower()
         api_key = os.getenv("OPENAI_API_KEY", "")
 

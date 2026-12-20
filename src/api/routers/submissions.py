@@ -5,7 +5,7 @@ import threading
 import uuid
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.database.session import get_db, engine
@@ -22,6 +22,7 @@ class SubmissionRequest(BaseModel):
     task_id: str
     github_url: str
     branch: Optional[str] = "main"
+    problem_statement: Optional[str] = Field(default=None, max_length=10000)
 
 
 class RepositoryDetails(BaseModel):
@@ -61,6 +62,7 @@ class SubmissionDetailResponse(BaseModel):
     repository_name: str
     branch: str
     commit_hash: str
+    problem_statement: Optional[str] = None
     primary_language: Optional[str]
     repository_size_kb: int
     validation_status: str
@@ -83,6 +85,7 @@ def submit_repository(
         task_id=request.task_id,
         github_url=request.github_url,
         branch=request.branch,
+        problem_statement=request.problem_statement,
     )
     if (
         not result.get("is_duplicate")
@@ -120,6 +123,7 @@ def resubmit_repository(
         task_id=sub.task_id,
         github_url=sub.github_url,
         branch=branch or sub.branch,
+        problem_statement=sub.problem_statement,
     )
     if (
         not result.get("is_duplicate")
@@ -177,6 +181,7 @@ def get_submission_details(
         repository_name=submission.repository_name or "",
         branch=submission.branch,
         commit_hash=submission.commit_hash or "",
+        problem_statement=submission.problem_statement,
         primary_language=submission.primary_language,
         repository_size_kb=submission.repository_size_kb,
         validation_status=submission.validation_status,
@@ -231,6 +236,7 @@ def list_student_submissions(
                 repository_name=sub.repository_name or "",
                 branch=sub.branch,
                 commit_hash=sub.commit_hash or "",
+                problem_statement=sub.problem_statement,
                 primary_language=sub.primary_language,
                 repository_size_kb=sub.repository_size_kb,
                 validation_status=sub.validation_status,

@@ -238,6 +238,7 @@ def run_evaluation_job(job_id: str, db: Optional[Session] = None) -> None:
                     retrieved_chunks=all_retrieved_chunks,
                     manifest_files=manifest_files,
                     is_uncertain=(not could_run),
+                    problem_statement=submission.problem_statement,
                 )
                 score_result = calculate_rubric_v2_evaluation(
                     findings=normalized_findings,
@@ -253,6 +254,7 @@ def run_evaluation_job(job_id: str, db: Optional[Session] = None) -> None:
                     github_url=submission.github_url,
                     commit_hash=job.commit_hash,
                     tool_versions=sandbox_report["tool_metadata"],
+                    problem_statement=submission.problem_statement,
                 )
                 param_evals = score_result["parameter_evaluations"]
                 final_report = score_result["final_report"]

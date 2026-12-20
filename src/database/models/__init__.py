@@ -65,6 +65,7 @@ class Submission(Base):
     repository_name = Column(String(128), nullable=False)
     branch = Column(String(128), nullable=False, default="main")
     commit_hash = Column(String(64), nullable=False)
+    problem_statement = Column(Text, nullable=True)
     primary_language = Column(String(64), nullable=True)
     detected_languages = Column(JSONB, nullable=True)
     repository_size_kb = Column(Integer, nullable=False, default=0)

@@ -35,6 +35,7 @@ class SubmissionService:
         task_id: str,
         github_url: str,
         branch: Optional[str] = None,
+        problem_statement: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Validates submission, performs GitHub checks, creates submission/job records
 
@@ -79,6 +80,7 @@ class SubmissionService:
         primary_lang = repo_meta["primary_language"]
         detected_langs = repo_meta["detected_languages"]
         size_kb = repo_meta["size_kb"]
+        cleaned_problem_statement = (problem_statement or "").strip() or None
 
         # 3. Database Transaction: Check existing submission for student + task
         existing_sub = (
@@ -126,6 +128,8 @@ class SubmissionService:
                 # New commit on existing submission
                 submission.commit_hash = commit_hash
                 submission.branch = target_branch
+                if cleaned_problem_statement is not None:
+                    submission.problem_statement = cleaned_problem_statement
                 submission.primary_language = primary_lang
                 submission.detected_languages = detected_langs
                 submission.repository_size_kb = size_kb
@@ -140,6 +144,7 @@ class SubmissionService:
                     repository_name=repo_name,
                     branch=target_branch,
                     commit_hash=commit_hash,
+                    problem_statement=cleaned_problem_statement,
                     primary_language=primary_lang,
                     detected_languages=detected_langs,
                     repository_size_kb=size_kb,

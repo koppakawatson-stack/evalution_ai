@@ -72,6 +72,9 @@ def init_db_and_seed():
                 conn.execute(text("ALTER TABLE reports ADD COLUMN parameter_evaluations_json JSON"))
             if "final_report_json" not in cols:
                 conn.execute(text("ALTER TABLE reports ADD COLUMN final_report_json JSON"))
+            sub_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(submissions)"))}
+            if "problem_statement" not in sub_cols:
+                conn.execute(text("ALTER TABLE submissions ADD COLUMN problem_statement TEXT"))
 
     db = SessionLocal()
     try:

@@ -73,6 +73,7 @@ def build_rubric_v2_evaluation_prompt(
     tool_summary: str,
     manifest_paths: List[str],
     retrieved_chunks: List[Dict[str, Any]],
+    problem_statement: Optional[str] = None,
 ) -> str:
     """Builds the structured Rubric v2.0 evaluation prompt with untrusted-data fences."""
     snippet_blocks = []
@@ -87,7 +88,17 @@ def build_rubric_v2_evaluation_prompt(
 
     joined = "\n\n".join(snippet_blocks) if snippet_blocks else "No snippets retrieved."
     manifest_preview = ", ".join(manifest_paths[:40])
+    ps_section = ""
+    if problem_statement and problem_statement.strip():
+        safe_ps = redact_secrets(problem_statement.strip()[:3000]).replace(
+            "<<<END_UNTRUSTED_PROBLEM_STATEMENT>>>", "[ESCAPED_DELIMITER]"
+        )
+        ps_section = (
+            "Provided Problem Statement (evaluate Parameter 1 against this):\n"
+            f"<<<UNTRUSTED_PROBLEM_STATEMENT>>>\n{safe_ps}\n<<<END_UNTRUSTED_PROBLEM_STATEMENT>>>\n\n"
+        )
     return (
+        f"{ps_section}"
         f"Verified Tool & Sandbox Summary: {redact_secrets(tool_summary)}\n"
         f"Verified Manifest Files: [{manifest_preview}]\n\n"
         f"Retrieved Repository Evidence:\n{joined}\n\n"

@@ -229,3 +229,57 @@ def test_historical_v1_report_preserved_alongside_new_v2_reports():
 
     app.dependency_overrides.clear()
     db.close()
+
+
+def test_optional_problem_statement_matching():
+    """Provided problem_statement feeds Parameter 1 matching and prompt fencing cleanly."""
+    from src.ai_service.prompt_templates import build_rubric_v2_evaluation_prompt
+
+    manifest = [{"path": "README.md"}, {"path": "src/calculator.py"}, {"path": "tests/test_calculator.py"}]
+    findings = [
+        {
+            "criterion": "unit-tests",
+            "category": "functionality",
+            "status": "passed",
+            "explanation": "Calculator addition tests passed",
+            "evidence": "2 passed",
+            "file_path": "tests/test_calculator.py",
+            "line_range": [1, 10],
+            "confidence": "high",
+            "recommended_action": "None",
+            "tool": "pytest",
+            "tool_version": "8.2.2",
+        }
+    ]
+    matched_res = calculate_rubric_v2_evaluation(
+        findings=findings,
+        manifest_files=manifest,
+        could_run=True,
+        could_not_run_reason=None,
+        plagiarism_report={"flagged": False, "max_similarity": 0.05, "matches": []},
+        problem_statement="Implement a Python calculator module with automated unit tests.",
+    )
+    p1_match = matched_res["parameter_evaluations"][0]
+    assert p1_match["score"] == 8.0
+    assert any("Submitted Problem Statement" in ev for ev in p1_match["evidence"])
+
+    mismatch_res = calculate_rubric_v2_evaluation(
+        findings=findings,
+        manifest_files=manifest,
+        could_run=True,
+        could_not_run_reason=None,
+        plagiarism_report={"flagged": False, "max_similarity": 0.05, "matches": []},
+        problem_statement="Kubernetes blockchain telemetry orchestrator in Rust",
+    )
+    p1_miss = mismatch_res["parameter_evaluations"][0]
+    assert p1_miss["score"] <= 4.0
+    assert p1_miss["human_review_required"] is True
+
+    prompt = build_rubric_v2_evaluation_prompt(
+        "tests passed",
+        ["README.md"],
+        [],
+        problem_statement="Build a Python calculator",
+    )
+    assert "<<<UNTRUSTED_PROBLEM_STATEMENT>>>" in prompt
+    assert "Build a Python calculator" in prompt
